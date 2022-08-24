@@ -1,0 +1,149 @@
+### RNA-seq steps Sigve
+
+### TRIMMOMATIC
+
+basedir=$(pwd)
+for dir in $(ls -d */)
+do
+	cd ${dir}
+	R1=$(ls *R1*)
+    #### First trim ilmn reads w/Trimmomatic
+	trimmomatic PE -basein ${R1} -baseout ${R1}_trim.fastq.gz ILLUMINACLIP:/home/vehuardo/TruSeq3-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:3:15 MINLEN:36 
+	cd "${basedir}"
+done
+
+### generate fasta file with 5S,16S and 23S sequences from Spne R6. 
+
+### bwa approach
+bwa index ribosomal_RNA_SpneR6.fasta
+
+# downsample enormous 8500x depth read files
+
+seqtk sample 1-A_S17_L002_R1_001.fastq.gz_trim_1P.fastq.gz 0.1 > 1-A_downsampled_F.fastq.gz
+seqtk sample 1-A_S17_L002_R1_001.fastq.gz_trim_2P.fastq.gz 0.1 > 1-A_downsampled_R.fastq.gz
+
+
+bwa mem -k 20 ribosomal_RNA_SpneR6.fasta /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_1-A/1-A_downsampled_F.fastq.gz /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_1-A/1-A_downsampled_R.fastq.gz -o Sample_1-A_rRNAmatch.sam
+
+samtools sort *.sam  > 1-A.bam
+
+# Extract only reads not mapping to rRNA
+samtools view -b -f 4 *.bam > unmapped.bam
+
+# Installed picard (broad) via Conda
+picard SamToFastq I=unmapped.bam F=Pneumo_1A_rRNAdepleted_F.fastq F2=Pneumo_1A_rRNAdepleted_R.fastq
+
+
+#(does not split into F&R: bedtools bamtofastq -i unmapped.bam -fq 1-A_rRNAdepleted)
+
+
+
+
+
+### STAR (Conda install)
+
+# genome generate, needs gtf genome file, downloaded gff3 from NCBI. Used tool in cufflinks suit (conda) to generate gtf from gff3
+
+gffread R6.gff3 -T -o R6.gtf
+
+# generate reference files for RNA-seq mapping and annotation NOTE the --genomeSAindexNbases 6 command is important, should be low for small genomes or downstream mapping fails
+STAR --runThreadN 20 --runMode genomeGenerate --genomeSAindexNbases 6 --genomeDir /media/vehuardo/Work_volume_10TB1/Sigve/STAR --genomeFastaFiles /media/vehuardo/Work_volume_10TB1/Sigve/R6/R6.fasta --sjdbGTFfile /media/vehuardo/Work_volume_10TB1/Sigve/R6/R6.gtf
+
+# map the shit
+
+
+STAR --runThreadN 20 --genomeDir /media/vehuardo/Work_volume_10TB1/Sigve/STAR --readFilesIn /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_1-A/Pneumo_1A_rRNAdepleted_F.fastq /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_1-A/Pneumo_1A_rRNAdepleted_R.fastq --outFileNamePrefix STAR_R6_1A
+
+IT WORKS!
+
+
+#### The same on the other three samples ________________________###########################
+
+
+###___2B____#####
+seqtk sample 2-B_S18_L002_R1_001.fastq.gz_trim_1P.fastq.gz 0.1 > 2B_downsampled_F.fastq.gz
+seqtk sample 2-B_S18_L002_R1_001.fastq.gz_trim_1P.fastq.gz 0.1 > 2B_downsampled_R.fastq.gz
+
+bwa mem -k 20 ribosomal_RNA_SpneR6.fasta /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_2-B/2B_downsampled_F.fastq.gz /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_2-B/2B_downsampled_R.fastq.gz -o Sample_2B_rRNAmatch.sam
+
+samtools sort *.sam  > 2B.bam
+samtools view -b -f 4 *.bam > unmapped.bam
+picard SamToFastq I=unmapped.bam F=Pneumo_2B_rRNAdepleted_F.fastq F2=Pneumo_2B_rRNAdepleted_R.fastq
+
+STAR --runThreadN 20 --genomeDir /media/vehuardo/Work_volume_10TB1/Sigve/STAR --readFilesIn /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_2-B/Pneumo_2B_rRNAdepleted_F.fastq /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_2-B/Pneumo_2B_rRNAdepleted_R.fastq --outSAMtype BAM SortedByCoordinate --outFileNamePrefix STAR_R6_2B
+
+
+###___3C____#####
+seqtk sample 3-C_S19_L002_R1_001.fastq.gz_trim_1P.fastq.gz 0.1 > 3C_downsampled_F.fastq.gz
+seqtk sample 3-C_S19_L002_R1_001.fastq.gz_trim_2P.fastq.gz 0.1 > 3C_downsampled_R.fastq.gz
+
+bwa mem -k 20 ribosomal_RNA_SpneR6.fasta /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_3-C/3C_downsampled_F.fastq.gz /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_3-C/3C_downsampled_R.fastq.gz -o Sample_3C_rRNAmatch.sam
+
+samtools sort *.sam  > 3C.bam
+samtools view -b -f 4 *.bam > unmapped.bam
+picard SamToFastq I=unmapped.bam F=Pneumo_3C_rRNAdepleted_F.fastq F2=Pneumo_3C_rRNAdepleted_R.fastq
+
+STAR --runThreadN 20 --genomeDir /media/vehuardo/Work_volume_10TB1/Sigve/STAR --readFilesIn /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_3-C/Pneumo_3C_rRNAdepleted_F.fastq /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_3-C/Pneumo_3C_rRNAdepleted_R.fastq --outFileNamePrefix STAR_R6_3C
+
+
+###___4D____#####
+
+seqtk sample 4-D_S20_L002_R1_001.fastq.gz_trim_1P.fastq.gz 0.1 > 4C_downsampled_F.fastq.gz
+seqtk sample 4-D_S20_L002_R1_001.fastq.gz_trim_2P.fastq.gz 0.1 > 4C_downsampled_R.fastq.gz
+
+
+samtools sort *.sam  > 4D.bam
+samtools view -b -f 4 *.bam > unmapped.bam
+picard SamToFastq I=unmapped.bam F=Pneumo_4D_rRNAdepleted_F.fastq F2=Pneumo_4D_rRNAdepleted_R.fastq
+
+STAR --runThreadN 20 --genomeDir /media/vehuardo/Work_volume_10TB1/Sigve/STAR --readFilesIn /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_4-D/Pneumo_4D_rRNAdepleted_F.fastq /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_4-D/Pneumo_4D_rRNAdepleted_R.fastq --outFileNamePrefix STAR_R6_4D
+
+
+
+
+## 2B and 3C look like shit, try mapping non-rRNA reads directly to R6 genome w BWA, not STAR and see if that helps...
+
+bwa mem -k 20 R6.fasta /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_2-B/Pneumo_2B_rRNAdepleted_F.fastq /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_2-B/Pneumo_2B_rRNAdepleted_R.fastq -o Sample_2B_BWA_R6.sam
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#####################################################3
+
+
+
+
+# alt approach for removing rRNA reads
+
+bwa mem -k 20 ribosomal_RNA_SpneR6.fasta /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_1-A/1-A_downsampled_F.fastq.gz -o Sample_1-A_rRNAmatch_fwd.sam
+bwa mem -k 20 ribosomal_RNA_SpneR6.fasta /media/vehuardo/Work_volume_10TB1/Sigve/181207_J00146.A.Project_Havarstein-bacRNA4-2018-10-25/Sample_1-A/1-A_downsampled_R.fastq.gz -o Sample_1-A_rRNAmatch_rev.sam
+
+
+samtools sort Sample_1-A_rRNAmatch_fwd.sam  > Sample_1-A_rRNAmatch_fwd.bam
+samtools sort Sample_1-A_rRNAmatch_rev.sam  > Sample_1-A_rRNAmatch_rev.bam
+
+
+samtools view -b -f 4 Sample_1-A_rRNAmatch_fwd.bam > unmapped_fwd.bam
+samtools view -b -f 4 Sample_1-A_rRNAmatch_rev.bam > unmapped_rev.bam
+
+
+bedtools bamtofastq -i unmapped_fwd.bam -fq 1-A_rRNAdepleted_F
+bedtools bamtofastq -i unmapped_rev.bam -fq 1-A_rRNAdepleted_R
+
+
+
+
+
+
